@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102d3a">
+  <title>Lector de códigos | Nexo ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{font-family:'DM Sans',sans-serif;color:#eaf3f3;background:#102d3a;font-synthesis:none}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 20%,#1c4851,#102d3a 68%);padding:20px 15px calc(20px + env(safe-area-inset-bottom));display:grid;place-items:center}.scanner{width:min(100%,480px)}.brand{display:flex;align-items:center;gap:10px;margin:0 0 18px}.brand-icon{height:38px;width:38px;border-radius:12px;background:#0b9879;display:grid;place-items:center;font-size:20px}.brand b{font:800 19px Manrope,sans-serif;letter-spacing:-.7px}.brand small{display:block;font-size:8px;letter-spacing:1.5px;color:#9db6b7}.card{background:#f8fbfa;color:#193746;border-radius:18px;padding:18px;box-shadow:0 20px 60px #071e2d65}.card h1{font:750 20px Manrope,sans-serif;margin:0 0 5px}.card>p{font-size:11px;color:#819397;margin:0 0 16px;line-height:1.5}.video-wrap{position:relative;aspect-ratio:4/3;background:#0b1d27;border-radius:12px;overflow:hidden;display:grid;place-items:center}.video-wrap video{width:100%;height:100%;object-fit:cover}.aim{position:absolute;inset:27% 12%;border:2px solid #71ebc4;border-radius:12px;box-shadow:0 0 0 999px #071b2248;pointer-events:none}.aim:after{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:#71ebc4aa;box-shadow:0 0 9px #71ebc4}.video-placeholder{position:absolute;color:#bed0d0;font-size:11px;text-align:center;padding:24px;line-height:1.6}.status{min-height:32px;display:flex;align-items:center;gap:7px;color:#6c8285;font-size:10px;padding:7px 2px}.status .dot{width:7px;height:7px;border-radius:50%;background:#9cafaf}.status.active .dot{background:#0b9a78;box-shadow:0 0 0 4px #0b9a781a}.status.error{color:#b84e43}.status.error .dot{background:#ce6354}.actions{display:grid;grid-template-columns:1fr auto;gap:8px}.btn{height:43px;border:0;border-radius:8px;padding:0 14px;font:700 11px 'DM Sans',sans-serif;cursor:pointer}.btn-primary{color:white;background:#078e76}.btn-secondary{color:#4e6870;background:#e9f0ee}.btn:disabled{opacity:.55;cursor:not-allowed}.manual{border-top:1px solid #e4ecea;margin-top:14px;padding-top:13px}.manual label{display:block;color:#6d8286;font-size:9px;font-weight:700;margin-bottom:6px}.manual-row{display:flex;gap:7px}.manual input{height:39px;min-width:0;flex:1;border:1px solid #dce6e3;border-radius:7px;padding:0 10px;font:11px 'DM Sans',sans-serif;color:#193746;outline:none}.manual input:focus{border-color:#0b9879}.manual .btn{height:39px}.result{display:none;margin-top:11px;padding:11px;border-radius:8px;background:#e8f6f0;color:#08775e;font-size:10px;word-break:break-all}.result.show{display:block}.footnote{color:#8ba4a6;text-align:center;font-size:9px;line-height:1.5;margin:14px auto 0;max-width:330px}.close-note{margin:10px 0 0;text-align:center;font-size:9px;color:#91a2a4}
+  </style>
+</head>
+<body>
+  <main class="scanner">
+    <div class="brand"><span class="brand-icon">▦</span><span><b>nexo</b><small>LECTOR DE CÓDIGOS</small></span></div>
+    <section class="card">
+      <h1>Escanea un producto</h1>
+      <p>Centra el código de barras de la paca dentro del marco. Usa la cámara trasera para enfocar mejor.</p>
+      <div class="video-wrap"><video id="preview" muted playsinline></video><div class="video-placeholder" id="placeholder">La cámara se activa cuando pulses<br><b>Iniciar cámara</b>.</div><div class="aim"></div></div>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Listo para iniciar</span></div>
+      <div class="actions"><button class="btn btn-primary" id="startButton">Iniciar cámara</button><button class="btn btn-secondary" id="stopButton" disabled>Detener</button></div>
+      <div class="manual"><label for="manualCode">O escribe el código manualmente</label><div class="manual-row"><input id="manualCode" inputmode="numeric" autocomplete="off" placeholder="Código de barras"><button class="btn btn-secondary" id="sendManual">Enviar</button></div></div>
+      <div class="result" id="result"></div>
+    </section>
+    <p class="footnote">El código se devuelve a la ventana de Nexo ERP. La cámara se apaga en cuanto se lee.</p>
+    <p class="close-note">Puedes cerrar esta pestaña cuando termines.</p>
+  </main>
+  <script src="https://unpkg.com/@zxing/browser@0.2.1/umd/zxing-browser.min.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const parentOrigin = params.get('parentOrigin') || '';
+    const status = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+    const video = document.getElementById('preview');
+    const placeholder = document.getElementById('placeholder');
+    const result = document.getElementById('result');
+    const startButton = document.getElementById('startButton');
+    const stopButton = document.getElementById('stopButton');
+    let reader = null;
+    let controls = null;
+    let sent = false;
+
+    function setStatus(text, mode) {
+      statusText.textContent = text;
+      status.className = 'status' + (mode ? ' ' + mode : '');
+    }
+    function sendCode(raw) {
+      const code = String(raw || '').trim();
+      if (!code || sent) return;
+      if (!parentOrigin || !/^https:\/\//i.test(parentOrigin) || !window.opener) {
+        setStatus('Abre este lector desde el botón de cámara dentro de Nexo.', 'error');
+        return;
+      }
+      sent = true;
+      result.textContent = 'Código leído: ' + code;
+      result.classList.add('show');
+      setStatus('Código detectado. Regresando a Nexo…', 'active');
+      stopCamera();
+      window.opener.postMessage({type:'NEXO_BARCODE_SCAN', code:code}, parentOrigin);
+      setTimeout(() => window.close(), 650);
+    }
+    async function startCamera() {
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus('La cámara requiere HTTPS y permiso del navegador.', 'error');
+        return;
+      }
+      if (!window.ZXingBrowser) {
+        setStatus('No se pudo cargar ZXing. Revisa tu conexión y vuelve a cargar.', 'error');
+        return;
+      }
+      startButton.disabled = true;
+      setStatus('Solicitando permiso de cámara…');
+      try {
+        reader = new ZXingBrowser.BrowserMultiFormatReader();
+        controls = await reader.decodeFromConstraints({
+          audio: false,
+          video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}
+        }, video, decoded => {
+          if (decoded) sendCode(decoded.getText());
+        });
+        placeholder.hidden = true;
+        stopButton.disabled = false;
+        setStatus('Cámara activa. Alinea el código dentro del marco.', 'active');
+      } catch (error) {
+        startButton.disabled = false;
+        setStatus(error.message || 'No se pudo iniciar la cámara. Revisa los permisos del sitio.', 'error');
+        window.opener && window.opener.postMessage({type:'NEXO_BARCODE_ERROR', message:error.message || 'No se pudo iniciar la cámara.'}, parentOrigin || '*');
+      }
+    }
+    function stopCamera() {
+      if (controls) { controls.stop(); controls = null; }
+      if (video.srcObject) video.srcObject.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+      stopButton.disabled = true;
+      startButton.disabled = false;
+      placeholder.hidden = false;
+    }
+    startButton.addEventListener('click', startCamera);
+    stopButton.addEventListener('click', () => { stopCamera(); setStatus('Cámara detenida'); });
+    document.getElementById('sendManual').addEventListener('click', () => sendCode(document.getElementById('manualCode').value));
+    document.getElementById('manualCode').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); sendCode(event.currentTarget.value); } });
+    window.addEventListener('pagehide', stopCamera);
+    if (!window.opener) setStatus('Abre el lector desde el botón de cámara dentro de Nexo.', 'error');
+  </script>
+</body>
+</html>
